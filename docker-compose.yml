@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  crm-service:
+    build:
+      context: .
+      target: development
+    ports:
+      - "3002:3002"
+    environment:
+      - NODE_ENV=development
+      - PORT=3002
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=huminic_crm
+      - DB_USER=huminic_user
+      - DB_PASSWORD=huminic_password
+      - DB_SSL=false
+      - VIN_SOLUTIONS_API_URL=https://api.sandbox.vinsolutions.com
+      - VIN_SOLUTIONS_API_KEY=${VIN_SOLUTIONS_API_KEY}
+      - VIN_SOLUTIONS_API_SECRET=${VIN_SOLUTIONS_API_SECRET}
+      - VIN_SOLUTIONS_DEALER_ID=${VIN_SOLUTIONS_DEALER_ID}
+      - JWT_SECRET=${JWT_SECRET:-your_jwt_secret_here}
+      - LOG_LEVEL=debug
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - crm-network
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=huminic_crm
+      - POSTGRES_USER=huminic_user
+      - POSTGRES_PASSWORD=huminic_password
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U huminic_user -d huminic_crm"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - crm-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - crm-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  crm-network:
+    driver: bridge
